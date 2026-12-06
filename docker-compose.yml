@@ -1,29 +1,14 @@
-version: '3.8'
 services:
-  web:
+  app:
     build:
       context: .
       dockerfile: Dockerfile
     ports:
       - "3175:3175"
-    environment:
-      - NODE_ENV=production
-    depends_on:
-      - backend
-
-  backend:
-    build:
-      context: ./server
-      dockerfile: Dockerfile
-    ports:
-      - "8080:8080"
-
-  proxy:
-    image: nginx:alpine
-    ports:
-      - "80:80"
+    env_file:
+      - .env
     volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
-    depends_on:
-      - web
-      - backend
+      - tradelab_data:/app/prisma
+
+volumes:
+  tradelab_data:

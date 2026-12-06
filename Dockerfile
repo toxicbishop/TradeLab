@@ -1,38 +1,39 @@
-# Multi-stage build for Vite React App
-FROM node:22-alpine AS base
+# Stage 1: Build Vite React frontend
+FROM node:22-alpine AS frontend-builder
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
 
-FROM base AS deps
-RUN apk add --no-cache libc6-compat
 WORKDIR /app
 COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml* ./
 RUN pnpm install --frozen-lockfile
 
-FROM base AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-# If prisma generate is needed, keep it. But for frontend, it's not strictly needed.
-# We will keep it just in case any shared types exist.
-RUN pnpm exec prisma generate
+COPY index.html tsconfig.json tailwind.config.js postcss.config.js vite.config.mts ./
+COPY public ./public
+COPY src ./src
 RUN pnpm run build
 
-FROM base AS runner
+# Stage 2: Combined FastAPI + static frontend runtime
+FROM python:3.12-slim AS runner
 WORKDIR /app
-ENV NODE_ENV=production
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 reactjs
 
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV PORT=3175
 
-USER reactjs
+COPY server/requirements.txt ./server/requirements.txt
+RUN pip install --no-cache-dir -r ./server/requirements.txt
+
+COPY server ./server
+COPY --from=frontend-builder /app/dist ./dist
+
+RUN mkdir -p /app/prisma \
+    && addgroup --system --gid 1001 appgroup \
+    && adduser --system --uid 1001 --ingroup appgroup appuser \
+    && chown -R appuser:appgroup /app
+
+USER appuser
 
 EXPOSE 3175
-ENV PORT=3175
-ENV HOSTNAME="0.0.0.0"
 
-CMD ["pnpm", "run", "start"]
+CMD ["uvicorn", "server.combined:app", "--host", "0.0.0.0", "--port", "3175"]
