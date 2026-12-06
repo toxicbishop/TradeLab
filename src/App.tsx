@@ -22,6 +22,7 @@ const LearningCenter = lazy(() => import('./components/LearningCenter'));
 const PriceAlerts = lazy(() => import('./components/PriceAlerts'));
 const Settings = lazy(() => import('./components/Settings'));
 const Groups = lazy(() => import('./components/Groups'));
+const NotFound = lazy(() => import('./components/NotFound'));
 
 const routeTransition = { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const };
 
@@ -452,6 +453,19 @@ const App: React.FC = () => {
                     onUpdateProfile={handleUpdateProfile}
                     onResetPortfolio={() => handleResetPortfolio(triggerToastNotification)}
                   />
+                </motion.div>
+              }
+            />
+            <Route
+              path="*"
+              element={
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={routeTransition}
+                >
+                  <NotFound />
                 </motion.div>
               }
             />
