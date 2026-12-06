@@ -5,5 +5,6 @@
 *.sql diff
 *.sql merge
 
-# Optionally, treat SQL files as linguist-detectable
+# Treat SQL files as linguist-detectable in GitHub's Languages bar
 *.sql linguist-language=SQL
+*.sql linguist-detectable=true
