@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from typing import List, Optional
@@ -16,11 +16,23 @@ from dotenv import load_dotenv
 try:
     # Supports `uvicorn server.main:app` when launched from the repository root.
     from . import models, schemas, database, analyzer
-    from .auth import get_current_user
+    from .auth import (
+        SESSION_COOKIE_NAME,
+        SESSION_TTL_SECONDS,
+        create_session_token,
+        get_current_user,
+        verify_firebase_id_token,
+    )
 except ImportError:
     # Supports `uvicorn main:app --reload` when launched inside server/.
     import models, schemas, database, analyzer
-    from auth import get_current_user
+    from auth import (
+        SESSION_COOKIE_NAME,
+        SESSION_TTL_SECONDS,
+        create_session_token,
+        get_current_user,
+        verify_firebase_id_token,
+    )
 
 load_dotenv(os.path.join(database.BASE_DIR, ".env"))
 
@@ -108,6 +120,40 @@ def _build_trade_analysis(
         f"Closed {quantity:.4f} shares of {ticker} at ₹{price:.2f} (RSI {rsi:.1f}). "
         f"Compare the exit against your entry plan and position size."
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Auth Session  (HttpOnly cookie exchange)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@app.post("/auth/session")
+def create_auth_session(
+    req: schemas.SessionLoginRequest,
+    request: Request,
+    response: Response,
+):
+    user = verify_firebase_id_token(req.idToken)
+    session_token = create_session_token(user)
+    is_https = (
+        request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    )
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=session_token,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+        path="/",
+    )
+    return user
+
+
+@app.post("/auth/logout")
+def clear_auth_session(response: Response):
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/", samesite="lax")
+    return {"message": "Logged out"}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -935,7 +981,7 @@ def generate_autopsy(req: schemas.AutopsyRequest):
     
     ai_explanation = ""
     
-    if os.environ.get("NEXT_PUBLIC_GEMINI_API_KEY"):
+    if api_key and api_key not in ("dummy_key", "AIzaSy..."):
         try:
             model = genai.GenerativeModel('gemini-1.5-flash')
             prompt = f"""You are an AI trading mentor inside TradeLab. Explain this trade in 3-4 simple sentences. 

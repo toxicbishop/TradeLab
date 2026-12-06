@@ -3,6 +3,11 @@ from typing import List, Optional, Any, Literal
 from datetime import datetime
 import math
 
+# Auth
+class SessionLoginRequest(BaseModel):
+    idToken: str
+
+
 # Users
 class UserSyncRequest(BaseModel):
     email: str

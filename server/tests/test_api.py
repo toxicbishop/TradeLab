@@ -6,7 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from server import analyzer, database, main, models
+from server import analyzer, auth, database, main, models
 from server.auth import get_current_user
 from server.combined import app as combined_app
 
@@ -182,3 +182,57 @@ def test_leaderboard_and_combined_routes(client):
         r_api = cc.get("/api/stocks/leaderboard-stocks")
         assert r_api.status_code == 200
         assert len(json.loads(r_api.text)) == 5
+
+
+def test_http_only_cookie_session_flow(monkeypatch):
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    models.Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    monkeypatch.setattr(
+        main,
+        "verify_firebase_id_token",
+        lambda token: {"uid": "cookie-user", "email": "c@example.com", "name": "Cookie User"}
+        if token == "valid-firebase-jwt"
+        else (_ for _ in ()).throw(main.HTTPException(status_code=401, detail="Invalid")),
+    )
+    main.app.dependency_overrides[database.get_db] = override_get_db
+    main.app.dependency_overrides.pop(get_current_user, None)
+
+    try:
+        with TestClient(main.app) as tc:
+            # Unauthenticated request fails
+            assert tc.get("/portfolio/cookie-user").status_code == 401
+
+            # Exchange Firebase ID token for HttpOnly cookie
+            login_res = tc.post("/auth/session", json={"idToken": "valid-firebase-jwt"})
+            assert login_res.status_code == 200
+            set_cookie = login_res.headers.get("set-cookie", "")
+            assert f"{auth.SESSION_COOKIE_NAME}=" in set_cookie
+            assert "httponly" in set_cookie.lower()
+
+            # Cookie authenticates subsequent requests without Bearer header
+            port_res = tc.get("/portfolio/cookie-user")
+            assert port_res.status_code == 200
+            assert port_res.json()["user_id"] == "cookie-user"
+
+            # Tampered cookie is rejected
+            assert auth.verify_session_token("tampered.token") is None
+
+            # Logout clears cookie
+            logout_res = tc.post("/auth/logout")
+            assert logout_res.status_code == 200
+            assert tc.get("/portfolio/cookie-user").status_code == 401
+    finally:
+        main.app.dependency_overrides.clear()

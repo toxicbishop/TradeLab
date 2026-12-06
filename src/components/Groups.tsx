@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Users, Plus, UserPlus, Check, X, Copy } from 'lucide-react';
-import { getAuthHeaders } from '../lib/api';
+import { apiFetch } from '../lib/api';
 import { Stock } from '../types';
 import { cn, formatCurrency } from '../utils';
 
@@ -96,8 +96,7 @@ const Groups: React.FC<GroupsProps> = ({ userId, stocks }) => {
   const loadGroups = useCallback(async () => {
     if (!userId) return;
     try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`/api/groups?user_id=${encodeURIComponent(userId)}`, { headers });
+      const res = await apiFetch(`/api/groups?user_id=${encodeURIComponent(userId)}`);
       if (res.ok) {
         const data: GroupSummary[] = await res.json();
         setGroups(data);
@@ -114,8 +113,7 @@ const Groups: React.FC<GroupsProps> = ({ userId, stocks }) => {
 
   const loadDetail = useCallback(async (groupId: string) => {
     try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}`, { headers });
+      const res = await apiFetch(`/api/groups/${encodeURIComponent(groupId)}`);
       if (res.ok) {
         setDetail(await res.json());
       }
@@ -142,10 +140,8 @@ const Groups: React.FC<GroupsProps> = ({ userId, stocks }) => {
     setErrorMsg(null);
     setSubmitting(true);
     try {
-      const headers = await getAuthHeaders();
-      const res = await fetch('/api/groups', {
+      const res = await apiFetch('/api/groups', {
         method: 'POST',
-        headers,
         body: JSON.stringify({
           name: newGroupName.trim(),
           initial_contribution: parseFloat(initialContribution) || 10000,
@@ -174,10 +170,8 @@ const Groups: React.FC<GroupsProps> = ({ userId, stocks }) => {
     setErrorMsg(null);
     setSubmitting(true);
     try {
-      const headers = await getAuthHeaders();
-      const res = await fetch('/api/groups/join', {
+      const res = await apiFetch('/api/groups/join', {
         method: 'POST',
-        headers,
         body: JSON.stringify({
           invite_code: inviteCode.trim().toUpperCase(),
           contribution: parseFloat(joinContribution) || 10000,
@@ -205,10 +199,8 @@ const Groups: React.FC<GroupsProps> = ({ userId, stocks }) => {
     setErrorMsg(null);
     setSubmitting(true);
     try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`/api/groups/${encodeURIComponent(selectedGroupId)}/proposals`, {
+      const res = await apiFetch(`/api/groups/${encodeURIComponent(selectedGroupId)}/proposals`, {
         method: 'POST',
-        headers,
         body: JSON.stringify({
           ticker: propTicker.trim().toUpperCase(),
           action: propAction,
@@ -234,10 +226,8 @@ const Groups: React.FC<GroupsProps> = ({ userId, stocks }) => {
     if (!selectedGroupId) return;
     setErrorMsg(null);
     try {
-      const headers = await getAuthHeaders();
-      const res = await fetch('/api/groups/vote', {
+      const res = await apiFetch('/api/groups/vote', {
         method: 'POST',
-        headers,
         body: JSON.stringify({ proposal_id: proposalId, vote }),
       });
       if (!res.ok) {
