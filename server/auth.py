@@ -13,11 +13,11 @@ import requests as _http
 
 from fastapi import Header, HTTPException
 
-# Accept either key name to stay flexible across environments.
-_FIREBASE_API_KEY: str = (
-    os.environ.get("FIREBASE_API_KEY")
-    or os.environ.get("NEXT_PUBLIC_FIREBASE_API_KEY", "")
-)
+def _get_firebase_api_key() -> str:
+    return (
+        os.environ.get("FIREBASE_API_KEY")
+        or os.environ.get("NEXT_PUBLIC_FIREBASE_API_KEY", "")
+    )
 
 _LOOKUP_URL = (
     "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={key}"
@@ -36,7 +36,8 @@ def get_current_user(authorization: str = Header(...)) -> dict:
     ------
     HTTP 401  — missing / malformed / expired token, or no API key configured.
     """
-    if not _FIREBASE_API_KEY:
+    firebase_api_key = _get_firebase_api_key()
+    if not firebase_api_key:
         raise HTTPException(
             status_code=500,
             detail="Server is missing FIREBASE_API_KEY / NEXT_PUBLIC_FIREBASE_API_KEY.",
@@ -53,7 +54,7 @@ def get_current_user(authorization: str = Header(...)) -> dict:
     # ── 2. Verify with Firebase Identity Toolkit ──────────────────────────
     try:
         resp = _http.post(
-            _LOOKUP_URL.format(key=_FIREBASE_API_KEY),
+            _LOOKUP_URL.format(key=firebase_api_key),
             json={"idToken": token},
             timeout=5,
         )

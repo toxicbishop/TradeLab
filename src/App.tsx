@@ -194,29 +194,36 @@ const App: React.FC = () => {
                     <span className="absolute top-2 right-2 w-1.5 h-1.5 bg-brand-primary rounded-full" />
                   )}
                 </button>
-                <div className="flex items-center gap-2.5 pl-3 border-l border-border">
-                  <div className="text-right hidden sm:block">
-                    <p className="text-xs font-medium text-main leading-tight">
-                      {profile?.name || 'Trader'}
-                    </p>
-                    <p className="text-[11px] text-muted font-mono leading-tight mt-0.5">
-                      {profile?.college || 'Paper desk'}
-                    </p>
-                  </div>
-                  <div className="w-8 h-8 rounded-full border border-border overflow-hidden bg-surface-raised">
-                    {profile?.photoURL ? (
-                      <img
-                        src={profile.photoURL}
-                        alt={profile.name}
-                        className="w-full h-full object-cover"
-                        referrerPolicy="no-referrer"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-xs font-medium text-secondary">
-                        {(profile?.name || 'T').slice(0, 1).toUpperCase()}
-                      </div>
-                    )}
-                  </div>
+                <div className="pl-3 border-l border-border">
+                  <Link
+                    to="/settings"
+                    title="Account settings"
+                    aria-label="Open account settings"
+                    className="flex items-center gap-2.5 px-2 py-1 -mr-2 rounded-lg hover:bg-surface-raised transition-colors duration-150"
+                  >
+                    <div className="text-right hidden sm:block">
+                      <p className="text-xs font-medium text-main leading-tight">
+                        {profile?.name || 'Trader'}
+                      </p>
+                      <p className="text-[11px] text-muted font-mono leading-tight mt-0.5">
+                        {profile?.college || 'Paper desk'}
+                      </p>
+                    </div>
+                    <div className="w-8 h-8 rounded-full border border-border overflow-hidden bg-surface-raised shrink-0">
+                      {profile?.photoURL ? (
+                        <img
+                          src={profile.photoURL}
+                          alt={profile.name}
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-xs font-medium text-secondary">
+                          {(profile?.name || 'T').slice(0, 1).toUpperCase()}
+                        </div>
+                      )}
+                    </div>
+                  </Link>
                 </div>
               </div>
             </>
