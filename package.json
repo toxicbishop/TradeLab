@@ -74,7 +74,7 @@
     "deepmerge-ts": "^8.0.0",
     "mysql2": "^3.24.3",
     "qs": "^6.17.1",
-    "minimatch": "^11.0.8",
+    "minimatch": "^11.0.10",
     "effect": "^3.22.6",
     "cross-spawn": "^7.1.2",
     "websocket-driver": "^0.8.3"
@@ -89,7 +89,7 @@
     "deepmerge-ts": "^8.0.0",
     "mysql2": "^3.24.3",
     "qs": "^6.17.1",
-    "minimatch": "^11.0.8",
+    "minimatch": "^11.0.10",
     "effect": "^3.22.6",
     "cross-spawn": "^7.1.2",
     "websocket-driver": "^0.8.3"
