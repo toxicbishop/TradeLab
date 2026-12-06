@@ -8,6 +8,7 @@ import json
 import os
 import random
 import string
+import time
 from datetime import datetime, timedelta
 import google.generativeai as genai
 from dotenv import load_dotenv
@@ -31,6 +32,83 @@ api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("NEXT_PUBLIC_GEMINI
 if api_key:
     genai.configure(api_key=api_key)
 
+_CACHE_TTL_SECONDS = 45.0
+_STOCK_CARD_CACHE: dict[str, tuple[float, dict]] = {}
+_PRICE_CACHE: dict[str, tuple[float, float]] = {}
+
+
+def _compute_volume_trend(hist) -> str:
+    if hist is None or hist.empty or "Volume" not in hist or len(hist) < 4:
+        return "neutral"
+    volumes = hist["Volume"].tolist()
+    recent_vol = sum(volumes[-3:]) / 3.0
+    window = volumes[-10:] if len(volumes) >= 10 else volumes
+    baseline_vol = sum(window) / len(window)
+    if baseline_vol <= 0:
+        return "neutral"
+    return "up" if recent_vol > baseline_vol else "down"
+
+
+def _get_live_price(ticker: str, fallback: float = 0.0) -> float:
+    ticker_ns = ticker.upper()
+    if not (ticker_ns.endswith(".NS") or ticker_ns.endswith(".BO")):
+        ticker_ns += ".NS"
+
+    now = time.monotonic()
+    cached = _PRICE_CACHE.get(ticker_ns)
+    if cached and (now - cached[0]) < _CACHE_TTL_SECONDS:
+        return cached[1]
+
+    try:
+        info = yf.Ticker(ticker_ns).info
+        price = float(info.get("regularMarketPrice") or info.get("currentPrice") or fallback or 0.0)
+        if price > 0:
+            _PRICE_CACHE[ticker_ns] = (now, price)
+            return price
+    except Exception:
+        pass
+    return fallback
+
+
+def _build_trade_analysis(
+    ticker: str,
+    action: str,
+    price: float,
+    quantity: float,
+    total_value: float,
+    rsi: float,
+    volume_trend: str,
+    autopsy: dict,
+) -> str:
+    if api_key and api_key != "dummy_key":
+        try:
+            model = genai.GenerativeModel("gemini-1.5-flash")
+            prompt = (
+                f"You are an equity mentor inside TradeLab. In 2 concise sentences (under 55 words), "
+                f"review this student paper trade: {action} {quantity:.4f} shares of {ticker} at ₹{price:.2f} "
+                f"(total ₹{total_value:.2f}), RSI {rsi:.1f}, volume trend {volume_trend}. "
+                f"Be specific and practical with no exclamation marks."
+            )
+            response = model.generate_content(prompt)
+            text = (response.text or "").strip()
+            if text:
+                return text
+        except Exception:
+            pass
+
+    if autopsy.get("flag") and autopsy["flag"] != "Market Volatility":
+        return f"{autopsy['lesson']} {autopsy['fix']}"
+
+    if action == "BUY":
+        return (
+            f"Entered {ticker} at ₹{price:.2f} with RSI at {rsi:.1f} and {volume_trend} volume. "
+            f"Set a 3-5% stop-loss level and note what would invalidate your thesis."
+        )
+    return (
+        f"Closed {quantity:.4f} shares of {ticker} at ₹{price:.2f} (RSI {rsi:.1f}). "
+        f"Compare the exit against your entry plan and position size."
+    )
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stocks  (public — no auth required)
@@ -40,25 +118,33 @@ if api_key:
 def get_stocks():
     tickers = ['RELIANCE.NS', 'TCS.NS', 'INFY.NS', 'BAJFINANCE.NS', 'HDFCBANK.NS', 'TATAMOTORS.NS']
     results = []
-    
-    # In a production app, we would fetch these asynchronously or cache them
+    now = time.monotonic()
+
     for ticker in tickers:
+        cached = _STOCK_CARD_CACHE.get(ticker)
+        if cached and (now - cached[0]) < _CACHE_TTL_SECONDS:
+            results.append(cached[1])
+            continue
         try:
             stock = yf.Ticker(ticker)
             info = stock.info
             hist = stock.history(period="1mo")
             if hist.empty:
                 continue
-            
+
             trend = hist['Close'].tail(10).tolist()
-            
-            results.append({
+            price = float(info.get("regularMarketPrice", info.get("currentPrice", 0.0)) or 0.0)
+            item = {
                 "ticker": ticker.replace(".NS", ""),
                 "name": info.get("shortName", ticker),
-                "price": info.get("regularMarketPrice", info.get("currentPrice", 0.0)),
-                "change": info.get("regularMarketChangePercent", 0.0),
+                "price": price,
+                "change": float(info.get("regularMarketChangePercent", 0.0) or 0.0),
                 "trend": trend
-            })
+            }
+            _STOCK_CARD_CACHE[ticker] = (now, item)
+            if price > 0:
+                _PRICE_CACHE[ticker] = (now, price)
+            results.append(item)
         except Exception as e:
             print(f"Failed to fetch {ticker}: {e}")
     return results
@@ -171,14 +257,7 @@ def get_portfolio_summary(
     total_current_val = 0.0
     
     for h in portfolio.holdings:
-        cur_price = h.avg_buy_price
-        try:
-            ticker_ns = f"{h.ticker.upper()}.NS"
-            stock = yf.Ticker(ticker_ns)
-            info = stock.info
-            cur_price = info.get("regularMarketPrice", info.get("currentPrice", h.avg_buy_price))
-        except Exception:
-            pass
+        cur_price = _get_live_price(h.ticker, fallback=h.avg_buy_price)
         
         invested = h.quantity * h.avg_buy_price
         current_val = h.quantity * cur_price
@@ -221,12 +300,18 @@ def get_portfolio_history(
 
     portfolio = db.query(models.Portfolio).filter(models.Portfolio.user_id == user_id).first()
     if not portfolio:
-        raise HTTPException(status_code=404, detail="Portfolio not found")
+        return []
         
     trades = db.query(models.Trade).filter(models.Trade.portfolio_id == portfolio.id).order_by(models.Trade.executed_at.desc()).limit(50).all()
     
     results = []
     for t in trades:
+        parsed_flags = []
+        if t.mistake_flags:
+            try:
+                parsed_flags = json.loads(t.mistake_flags)
+            except Exception:
+                parsed_flags = []
         results.append({
             "id": t.id,
             "portfolio_id": t.portfolio_id,
@@ -237,8 +322,9 @@ def get_portfolio_history(
             "total_value": t.total_value,
             "rsi_at_trade": t.rsi_at_trade,
             "volume_trend": t.volume_trend,
+            "ai_analysis": t.ai_analysis,
             "mistake_flags": t.mistake_flags,
-            "mistakeFlags": json.loads(t.mistake_flags) if t.mistake_flags else [],
+            "mistakeFlags": parsed_flags,
             "executed_at": t.executed_at.isoformat()
         })
     return results
@@ -254,18 +340,24 @@ def execute_trade(
 
     portfolio = db.query(models.Portfolio).filter(models.Portfolio.user_id == user_id).first()
     if not portfolio:
-        raise HTTPException(status_code=404, detail="Portfolio not found")
+        portfolio = models.Portfolio(user_id=user_id, virtual_cash=10000.0)
+        db.add(portfolio)
+        db.commit()
+        db.refresh(portfolio)
         
-    ticker_ns = f"{trade.ticker}.NS" if not trade.ticker.endswith(".NS") else trade.ticker
+    ticker_ns = f"{trade.ticker}.NS" if not (trade.ticker.endswith(".NS") or trade.ticker.endswith(".BO")) else trade.ticker
     
     try:
         stock = yf.Ticker(ticker_ns)
         info = stock.info
-        price = info.get("regularMarketPrice", info.get("currentPrice", 0.0))
+        price = float(info.get("regularMarketPrice", info.get("currentPrice", 0.0)) or 0.0)
+        if price <= 0:
+            raise HTTPException(status_code=400, detail=f"Live quote unavailable for {trade.ticker}")
         
         hist = stock.history(period="3mo")
         closes = hist['Close'].tolist() if not hist.empty else []
         rsi = analyzer.compute_rsi(closes)
+        volume_trend = _compute_volume_trend(hist)
         
         total_value = price * trade.quantity
         
@@ -285,8 +377,11 @@ def execute_trade(
                 holding = models.Holding(portfolio_id=portfolio.id, ticker=trade.ticker, quantity=trade.quantity, avg_buy_price=price)
                 db.add(holding)
                 
-            trade_analyzer = analyzer.TradeAnalyzer(price, price, rsi, "unknown")
+            trade_analyzer = analyzer.TradeAnalyzer(price, price, rsi, volume_trend)
             autopsy = trade_analyzer.analyze_loss()
+            analysis_text = _build_trade_analysis(
+                trade.ticker, "BUY", price, trade.quantity, total_value, rsi, volume_trend, autopsy
+            )
             
             new_trade = models.Trade(
                 portfolio_id=portfolio.id,
@@ -296,7 +391,8 @@ def execute_trade(
                 price=price,
                 total_value=total_value,
                 rsi_at_trade=rsi,
-                volume_trend="unknown",
+                volume_trend=volume_trend,
+                ai_analysis=analysis_text,
                 mistake_flags=json.dumps([autopsy])
             )
             db.add(new_trade)
@@ -309,13 +405,16 @@ def execute_trade(
                 
             portfolio.virtual_cash += total_value
             
-            if holding.quantity == trade.quantity:
+            if holding.quantity <= trade.quantity + 1e-6:
                 db.delete(holding)
             else:
                 holding.quantity -= trade.quantity
                 
-            trade_analyzer = analyzer.TradeAnalyzer(holding.avg_buy_price, price, rsi, "unknown")
+            trade_analyzer = analyzer.TradeAnalyzer(holding.avg_buy_price, price, rsi, volume_trend)
             autopsy = trade_analyzer.analyze_loss()
+            analysis_text = _build_trade_analysis(
+                trade.ticker, "SELL", price, trade.quantity, total_value, rsi, volume_trend, autopsy
+            )
             
             new_trade = models.Trade(
                 portfolio_id=portfolio.id,
@@ -325,7 +424,8 @@ def execute_trade(
                 price=price,
                 total_value=total_value,
                 rsi_at_trade=rsi,
-                volume_trend="unknown",
+                volume_trend=volume_trend,
+                ai_analysis=analysis_text,
                 mistake_flags=json.dumps([autopsy])
             )
             db.add(new_trade)
@@ -428,14 +528,46 @@ def update_user(
     return user
 
 
+@app.get("/leaderboard")
+def get_leaderboard(db: Session = Depends(database.get_db)):
+    portfolios = db.query(models.Portfolio).all()
+    entries = []
+    for p in portfolios:
+        user = db.query(models.User).filter(models.User.id == p.user_id).first()
+        holdings_val = 0.0
+        for h in p.holdings:
+            cur_price = _get_live_price(h.ticker, fallback=h.avg_buy_price)
+            holdings_val += h.quantity * cur_price
+        total_value = p.virtual_cash + holdings_val
+        starting_cash = 10000.0
+        return_pct = ((total_value - starting_cash) / starting_cash) * 100.0
+        entries.append({
+            "user_id": p.user_id,
+            "name": user.name if user else "Trader",
+            "college": user.college if user and user.college else "Campus lab",
+            "value": round(total_value, 2),
+            "return_pct": round(return_pct, 2),
+        })
+
+    entries.sort(key=lambda item: item["value"], reverse=True)
+    for idx, entry in enumerate(entries, start=1):
+        entry["rank"] = idx
+    return entries[:25]
+
+
 # ─────────────────────────────────────────────────────────────────────────────
-# Groups  (auth-protected where user context matters)
+# Groups  (auth-protected)
 # ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/groups")
-def get_groups(user_id: str, db: Session = Depends(database.get_db)):
+def get_groups(
+    user_id: str,
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    if current_user["uid"] != user_id:
+        raise HTTPException(status_code=403, detail="Access denied: you can only view your own groups.")
     groups = db.query(models.Group).join(models.GroupMember).filter(models.GroupMember.user_id == user_id).all()
-    # To include members count:
     results = []
     for g in groups:
         members_count = db.query(models.GroupMember).filter(models.GroupMember.group_id == g.id).count()
@@ -452,12 +584,17 @@ def get_groups(user_id: str, db: Session = Depends(database.get_db)):
     return results
 
 @app.post("/groups")
-def create_group(req: schemas.GroupCreateRequest, db: Session = Depends(database.get_db)):
+def create_group(
+    req: schemas.GroupCreateRequest,
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    creator_id = current_user["uid"]
     invite_code = 'TL-' + ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
     
     group = models.Group(
         name=req.name,
-        created_by=req.created_by,
+        created_by=creator_id,
         invite_code=invite_code,
         virtual_corpus=req.initial_contribution,
         vote_mode=req.vote_mode or "majority"
@@ -468,7 +605,7 @@ def create_group(req: schemas.GroupCreateRequest, db: Session = Depends(database
     
     member = models.GroupMember(
         group_id=group.id,
-        user_id=req.created_by,
+        user_id=creator_id,
         contribution=req.initial_contribution,
         units_held=req.initial_contribution / 100.0
     )
@@ -536,10 +673,10 @@ def cast_vote(
                 else:
                     db.add(models.GroupHolding(group_id=group.id, ticker=proposal.ticker, quantity=proposal.quantity, avg_buy_price=price))
             elif proposal.action == "SELL":
-                group.virtual_corpus += cost
                 gholding = db.query(models.GroupHolding).filter(models.GroupHolding.group_id == group.id, models.GroupHolding.ticker == proposal.ticker).first()
-                if gholding:
-                    if gholding.quantity == proposal.quantity:
+                if gholding and gholding.quantity >= proposal.quantity:
+                    group.virtual_corpus += cost
+                    if gholding.quantity <= proposal.quantity + 1e-6:
                         db.delete(gholding)
                     else:
                         gholding.quantity -= proposal.quantity

@@ -15,7 +15,7 @@ import { auth } from '../firebase';
  * rather than sending unauthenticated requests.
  */
 export async function getAuthHeaders(): Promise<HeadersInit> {
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   if (!user) {
     throw new Error('No authenticated user — cannot build auth headers.');
   }

@@ -1,7 +1,7 @@
 import React from 'react';
-import { Routes, Route, useLocation } from 'react-router';
+import { Routes, Route, useLocation, Link } from 'react-router';
 import { motion, AnimatePresence } from 'motion/react';
-import { TrendingUp, Search, Bell, Users, Sun, Moon } from 'lucide-react';
+import { TrendingUp, Search, Bell, Users, Sun, Moon, ArrowRight } from 'lucide-react';
 import { formatCurrency } from './utils';
 
 import { useTheme } from './hooks/useTheme';
@@ -21,7 +21,7 @@ import PriceAlerts from './components/PriceAlerts';
 import Settings from './components/Settings';
 import LoginView from './components/LoginView';
 
-const standardTransition = { duration: 0.3, ease: "easeOut" as const };
+const routeTransition = { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const };
 
 const App: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
@@ -55,7 +55,8 @@ const App: React.FC = () => {
     isMobileSearchOpen,
     setIsMobileSearchOpen,
     filteredStocks,
-  } = useStocks();
+    loadingStocks,
+  } = useStocks(Boolean(user));
 
   const {
     profile,
@@ -71,18 +72,20 @@ const App: React.FC = () => {
     alerts,
     showAlerts,
     setShowAlerts,
+    preselectedTicker,
+    openAlertsForTicker,
     notification,
     handleAddAlert,
     handleDeleteAlert,
     triggerToastNotification,
-  } = usePriceAlerts(user);
+  } = usePriceAlerts(user, stocks);
 
   if (loading) {
     return (
       <div className="min-h-dvh w-full flex items-center justify-center bg-bg-main">
-        <div className="flex flex-col items-center gap-6">
-          <div className="w-10 h-10 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-muted text-sm font-medium tracking-wide">Syncing market data...</p>
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
+          <p className="text-muted text-sm">Loading desk</p>
         </div>
       </div>
     );
@@ -109,89 +112,110 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className="flex flex-col sm:flex-row min-h-dvh bg-bg-main overflow-hidden text-main">
+    <div className="flex flex-col sm:flex-row min-h-dvh bg-bg-main text-main">
       <Sidebar onSignOut={logout} />
 
-      <main className="flex-1 overflow-y-auto relative pb-20 sm:pb-0">
-        <header className="sticky top-0 z-30 px-4 sm:px-6 lg:px-8 py-4 lg:py-5 flex justify-between items-center bg-bg-main/90 backdrop-blur-md border-b border-border">
+      <main className="flex-1 min-w-0 pb-20 sm:pb-0">
+        <header className="sticky top-0 z-30 h-14 px-4 sm:px-8 flex justify-between items-center bg-bg-main/90 backdrop-blur-md border-b border-border">
           {isMobileSearchOpen ? (
             <div className="flex-1 flex items-center gap-3 sm:hidden">
               <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" strokeWidth={1.5} />
                 <input
                   autoFocus
                   type="text"
-                  placeholder="Search stocks..."
+                  placeholder="Search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-surface border border-border rounded-lg py-2 pl-10 pr-4 focus:outline-none focus:ring-1 focus:ring-brand-primary/50 transition-all text-sm placeholder:text-muted"
+                  className="w-full h-9 input-base pl-9 pr-3 text-sm placeholder:text-muted focus:outline-none"
                 />
               </div>
               <button
+                type="button"
                 onClick={() => {
                   setIsMobileSearchOpen(false);
                   setSearchQuery('');
                 }}
-                className="text-xs font-bold text-muted uppercase tracking-wider"
+                className="text-xs font-medium text-secondary hover:text-main"
               >
                 Cancel
               </button>
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-3 sm:hidden">
-                <div className="w-8 h-8 bg-brand-primary/10 rounded-lg flex items-center justify-center">
-                  <TrendingUp className="text-brand-primary w-5 h-5" />
+              <div className="flex items-center gap-2.5 sm:hidden">
+                <div className="w-7 h-7 bg-surface border border-border rounded-lg flex items-center justify-center">
+                  <TrendingUp className="text-main w-4 h-4" strokeWidth={1.5} />
                 </div>
-                <h1 className="text-lg font-bold tracking-tight text-main">TradeLab</h1>
+                <span className="font-display text-lg font-medium tracking-tight text-main">TradeLab</span>
               </div>
 
               <div className="relative w-64 lg:w-80 hidden sm:block">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" strokeWidth={1.5} />
                 <input
                   type="text"
-                  placeholder="Search stocks..."
+                  placeholder="Search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-surface border border-border rounded-lg py-2 pl-10 pr-4 focus:outline-none focus:ring-1 focus:ring-brand-primary/50 transition-all text-sm placeholder:text-muted"
+                  className="w-full h-9 input-base pl-9 pr-3 text-sm placeholder:text-muted focus:outline-none"
                 />
               </div>
 
-              <div className="flex items-center gap-3 sm:gap-4 lg:gap-5">
+              <div className="flex items-center gap-2 sm:gap-3">
                 <button
+                  type="button"
                   onClick={() => setIsMobileSearchOpen(true)}
-                  className="p-2 hover:bg-surface-hover rounded-lg transition-colors sm:hidden"
+                  aria-label="Search"
+                  className="w-9 h-9 flex items-center justify-center hover:bg-surface-raised rounded-lg transition-colors duration-150 sm:hidden"
                 >
-                  <Search className="w-5 h-5 text-muted" />
+                  <Search className="w-4 h-4 text-muted" strokeWidth={1.5} />
                 </button>
                 <button
+                  type="button"
                   onClick={toggleTheme}
-                  className="p-2 hover:bg-surface-hover rounded-lg transition-colors"
-                  title={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+                  className="w-9 h-9 flex items-center justify-center hover:bg-surface-raised rounded-lg transition-colors duration-150"
+                  title={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+                  aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
                 >
-                  {theme === 'light' ? <Moon className="w-5 h-5 text-muted" /> : <Sun className="w-5 h-5 text-muted" />}
-                </button>
-                <button
-                  onClick={() => setShowAlerts(true)}
-                  className="relative p-2 hover:bg-surface-hover rounded-lg transition-colors"
-                >
-                  <Bell className="w-5 h-5 text-muted" />
-                  {alerts.length > 0 && (
-                    <div className="absolute top-2.5 right-2.5 w-1.5 h-1.5 bg-brand-primary rounded-full" />
+                  {theme === 'light' ? (
+                    <Moon className="w-4 h-4 text-muted" strokeWidth={1.5} />
+                  ) : (
+                    <Sun className="w-4 h-4 text-muted" strokeWidth={1.5} />
                   )}
                 </button>
-                <div className="flex items-center gap-3 lg:gap-4 pl-3 lg:pl-5 border-l border-border">
+                <button
+                  type="button"
+                  onClick={() => openAlertsForTicker()}
+                  aria-label="Price alerts"
+                  className="relative w-9 h-9 flex items-center justify-center hover:bg-surface-raised rounded-lg transition-colors duration-150"
+                >
+                  <Bell className="w-4 h-4 text-muted" strokeWidth={1.5} />
+                  {alerts.length > 0 && (
+                    <span className="absolute top-2 right-2 w-1.5 h-1.5 bg-brand-primary rounded-full" />
+                  )}
+                </button>
+                <div className="flex items-center gap-2.5 pl-3 border-l border-border">
                   <div className="text-right hidden sm:block">
-                    <p className="text-xs font-semibold text-main">{profile?.name || 'Trader'}</p>
-                    <p className="text-[10px] text-brand-primary font-bold uppercase tracking-wider">Verified Account</p>
+                    <p className="text-xs font-medium text-main leading-tight">
+                      {profile?.name || 'Trader'}
+                    </p>
+                    <p className="text-[11px] text-muted font-mono leading-tight mt-0.5">
+                      {profile?.college || 'Paper desk'}
+                    </p>
                   </div>
-                  <div className="w-8 h-8 lg:w-9 lg:h-9 rounded-full border border-brand-primary/30 p-0.5">
-                    <img
-                      src={profile?.photoURL || 'https://i.pravatar.cc/150'}
-                      alt=""
-                      className="w-full h-full rounded-full object-cover"
-                      referrerPolicy="no-referrer"
-                    />
+                  <div className="w-8 h-8 rounded-full border border-border overflow-hidden bg-surface-raised">
+                    {profile?.photoURL ? (
+                      <img
+                        src={profile.photoURL}
+                        alt={profile.name}
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-xs font-medium text-secondary">
+                        {(profile?.name || 'T').slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -199,155 +223,196 @@ const App: React.FC = () => {
           )}
         </header>
 
-        <div className="max-w-none mx-auto">
-          <AnimatePresence mode="wait">
-            <Routes location={location} key={location.pathname}>
-              <Route
-                path="/"
-                element={
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={standardTransition}
-                    className="lab-page space-y-6"
-                  >
-                    <Portfolio
-                      holdings={holdings}
-                      virtualBalance={profile?.virtual_cash || 0}
-                      totalPnl={summary.total_pnl}
-                      totalPnlPct={summary.total_pnl_pct}
-                      totalCurrentValue={summary.total_current_value}
-                    />
-                    <TradeHistory trades={trades} />
-                  </motion.div>
-                }
-              />
+        <AnimatePresence mode="wait">
+          <Routes location={location} key={location.pathname}>
+            <Route
+              path="/"
+              element={
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={routeTransition}
+                  className="lab-page space-y-6"
+                >
+                  <Portfolio
+                    holdings={holdings}
+                    virtualBalance={profile?.virtual_cash || 0}
+                    totalPnl={summary.total_pnl}
+                    totalPnlPct={summary.total_pnl_pct}
+                    totalCurrentValue={summary.total_current_value}
+                    onSelectHolding={(ticker) => {
+                      const match = stocks.find((s) => s.ticker === ticker);
+                      if (match) setSelectedStock(match);
+                    }}
+                  />
+                  <TradeHistory trades={trades} />
+                </motion.div>
+              }
+            />
 
-              <Route
-                path="/learn"
-                element={
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={standardTransition}
-                  >
-                    <LearningCenter />
-                  </motion.div>
-                }
-              />
+            <Route
+              path="/learn"
+              element={
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={routeTransition}
+                >
+                  <LearningCenter />
+                </motion.div>
+              }
+            />
 
-              <Route
-                path="/trade"
-                element={
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={standardTransition}
-                  >
-                    <div className="mb-8">
-                      <h2 className="text-2xl font-bold">Market Overview</h2>
-                      <p className="text-sm text-muted mt-1">Search the Indian market and practise with virtual money.</p>
+            <Route
+              path="/trade"
+              element={
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={routeTransition}
+                  className="lab-page"
+                >
+                  <header className="lab-page-header">
+                    <div>
+                      <p className="metric-label">Market</p>
+                      <h1 className="lab-page-title mt-1">NSE watchlist</h1>
+                      <p className="lab-page-subtitle">
+                        Select any stock to inspect its 10-session trend and place a virtual order
+                      </p>
                     </div>
+                    <p className="text-xs font-mono text-muted tabular-nums">
+                      {stocks.length} equities tracked
+                    </p>
+                  </header>
 
-                    {stocks.length === 0 ? (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {[1, 2, 3, 4, 5, 6].map((i) => (
-                          <div key={i} className="app-panel h-44 animate-pulse bg-surface-raised" />
-                        ))}
-                      </div>
-                    ) : filteredStocks.length === 0 ? (
-                      <div className="py-20 text-center card-base">
-                        <Search className="w-12 h-12 text-muted mx-auto mb-4 opacity-20" />
-                        <h3 className="text-lg font-bold text-main">No results found</h3>
-                        <p className="text-muted text-sm mt-1">No stocks match &quot;{searchQuery}&quot;</p>
+                  {loadingStocks && stocks.length === 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {[1, 2, 3, 4, 5, 6].map((i) => (
+                        <div key={i} className="app-panel h-40 bg-surface" />
+                      ))}
+                    </div>
+                  ) : filteredStocks.length === 0 ? (
+                    <div className="py-16 text-center card-base">
+                      <Search className="w-5 h-5 text-muted mx-auto mb-3" strokeWidth={1.5} />
+                      <h2 className="text-base font-medium text-main">No matching equities</h2>
+                      <p className="text-secondary text-sm mt-1">
+                        {searchQuery
+                          ? `Nothing matched "${searchQuery}"`
+                          : 'Quotes could not be loaded right now'}
+                      </p>
+                      {searchQuery && (
                         <button
+                          type="button"
                           onClick={() => setSearchQuery('')}
-                          className="mt-6 text-brand-primary font-bold text-sm hover:underline"
+                          className="mt-4 btn-secondary"
                         >
                           Clear search
                         </button>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {filteredStocks.map((stock, index) => (
-                          <motion.div
-                            key={stock.ticker}
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ ...standardTransition, delay: index * 0.05 }}
-                          >
-                            <StockCard stock={stock} onClick={setSelectedStock} />
-                          </motion.div>
-                        ))}
-                      </div>
-                    )}
-                  </motion.div>
-                }
-              />
-
-              <Route
-                path="/rank"
-                element={
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={standardTransition}
-                  >
-                    <Leaderboard />
-                  </motion.div>
-                }
-              />
-
-              <Route
-                path="/group"
-                element={
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={standardTransition}
-                    className="flex flex-col items-center justify-center py-24 text-center"
-                  >
-                    <div className="w-16 h-16 bg-brand-primary/10 rounded-xl flex items-center justify-center mb-6 border border-brand-primary/15">
-                      <Users className="w-8 h-8 text-brand-primary" />
+                      )}
                     </div>
-                    <h3 className="text-xl font-bold mb-2">Campus Groups</h3>
-                    <p className="text-muted max-w-sm mb-8 text-sm leading-relaxed">
-                      Collaborative trading groups for educational institutions. This feature is currently in development.
-                    </p>
-                    <button className="btn-primary">Notify Me</button>
-                  </motion.div>
-                }
-              />
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {filteredStocks.map((stock) => (
+                        <StockCard
+                          key={stock.ticker}
+                          stock={stock}
+                          onClick={setSelectedStock}
+                          onAlertClick={(item) => openAlertsForTicker(item.ticker)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </motion.div>
+              }
+            />
 
-              <Route
-                path="/settings"
-                element={
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={standardTransition}
-                  >
-                    <Settings
-                      profile={profile}
-                      onUpdateProfile={handleUpdateProfile}
-                      onResetPortfolio={() => handleResetPortfolio(triggerToastNotification)}
-                    />
-                  </motion.div>
-                }
-              />
-            </Routes>
-          </AnimatePresence>
-        </div>
+            <Route
+              path="/rank"
+              element={
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={routeTransition}
+                >
+                  <Leaderboard
+                    currentUserId={profile?.uid}
+                    currentUserCollege={profile?.college}
+                  />
+                </motion.div>
+              }
+            />
+
+            <Route
+              path="/group"
+              element={
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={routeTransition}
+                  className="lab-page"
+                >
+                  <header className="lab-page-header">
+                    <div>
+                      <p className="metric-label">Collaboration</p>
+                      <h1 className="lab-page-title mt-1">Campus groups</h1>
+                      <p className="lab-page-subtitle">
+                        Shared student portfolios with majority-vote trade proposals
+                      </p>
+                    </div>
+                  </header>
+                  <div className="lab-surface p-8 max-w-xl">
+                    <div className="w-10 h-10 bg-surface-raised border border-border rounded-lg flex items-center justify-center mb-5">
+                      <Users className="w-4.5 h-4.5 text-muted" strokeWidth={1.5} />
+                    </div>
+                    <h2 className="text-lg font-medium text-main">
+                      Group voting workspace is queued next
+                    </h2>
+                    <p className="text-secondary text-sm mt-2 leading-relaxed">
+                      Backend endpoints for group creation and proposal voting are active. While the group room UI is being finalised, you can manage your solo paper desk and review trades in your journal.
+                    </p>
+                    <div className="mt-6 flex flex-wrap gap-3">
+                      <Link to="/trade" className="btn-primary">
+                        Open NSE watchlist
+                        <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
+                      </Link>
+                      <Link to="/rank" className="btn-secondary">
+                        View cohort rankings
+                      </Link>
+                    </div>
+                  </div>
+                </motion.div>
+              }
+            />
+
+            <Route
+              path="/settings"
+              element={
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={routeTransition}
+                >
+                  <Settings
+                    profile={profile}
+                    onUpdateProfile={handleUpdateProfile}
+                    onResetPortfolio={() => handleResetPortfolio(triggerToastNotification)}
+                  />
+                </motion.div>
+              }
+            />
+          </Routes>
+        </AnimatePresence>
 
         <TradePanel
           stock={selectedStock}
           user={profile}
+          holdings={holdings}
           onClose={() => setSelectedStock(null)}
           onTrade={async (action, amount) => {
             await handleTrade(action, amount, selectedStock);
@@ -360,6 +425,7 @@ const App: React.FC = () => {
             <PriceAlerts
               alerts={alerts}
               stocks={stocks}
+              initialTicker={preselectedTicker}
               onAddAlert={handleAddAlert}
               onDeleteAlert={handleDeleteAlert}
               onClose={() => setShowAlerts(false)}
@@ -370,17 +436,23 @@ const App: React.FC = () => {
         <AnimatePresence>
           {notification && (
             <motion.div
-              initial={{ opacity: 0, y: -50 }}
-              animate={{ opacity: 1, y: 20 }}
-              exit={{ opacity: 0, y: -50 }}
-              className="fixed top-0 left-1/2 -translate-x-1/2 z-100 bg-brand-primary text-[#06111f] px-6 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-white/20"
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 16 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={routeTransition}
+              className="fixed top-0 left-1/2 -translate-x-1/2 z-50 bg-surface border border-border text-main px-4 py-3 rounded-xl flex items-center gap-3 shadow-lg"
             >
-              <Bell className="w-5 h-5 animate-bounce" />
+              <Bell className="w-4 h-4 text-brand-primary shrink-0" strokeWidth={1.5} />
               <div>
-                <p className="font-bold text-sm">Price Alert Triggered!</p>
-                <p className="text-xs opacity-80">
-                  {notification.ticker} is {notification.condition === 'ABOVE' ? 'above' : 'below'}{' '}
-                  {formatCurrency(notification.price)}
+                <p className="font-medium text-sm">
+                  {notification.condition === 'RESET'
+                    ? 'Portfolio reset'
+                    : 'Price alert triggered'}
+                </p>
+                <p className="text-xs text-secondary font-mono tabular-nums">
+                  {notification.condition === 'RESET'
+                    ? `Cash balance restored to ${formatCurrency(notification.price)}`
+                    : `${notification.ticker} ${notification.condition === 'ABOVE' ? 'above' : 'below'} ${formatCurrency(notification.price)}`}
                 </p>
               </div>
             </motion.div>

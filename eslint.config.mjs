@@ -22,9 +22,10 @@ export default [
   {
     // Ignore build tool configs (CommonJS) and generated/output dirs
     ignores: [
-      "dist/",
-      "node_modules/",
-      "server/",
+      ".next/**",
+      "dist/**",
+      "node_modules/**",
+      "server/**",
       "postcss.config.js",
       "tailwind.config.js",
       "*.config.cjs",

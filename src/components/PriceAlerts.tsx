@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Bell, Trash2, Plus, X, ArrowUp, ArrowDown } from 'lucide-react';
 import { PriceAlert, Stock } from '../types';
 import { cn, formatCurrency } from '../utils';
@@ -7,89 +7,144 @@ import { motion } from 'motion/react';
 interface PriceAlertsProps {
   alerts: PriceAlert[];
   stocks: Stock[];
+  initialTicker?: string | null;
   onAddAlert: (ticker: string, targetPrice: number, condition: 'ABOVE' | 'BELOW') => void;
   onDeleteAlert: (alertId: string) => void;
   onClose: () => void;
 }
 
-const PriceAlerts: React.FC<PriceAlertsProps> = ({ alerts, stocks, onAddAlert, onDeleteAlert, onClose }) => {
-  const [showAdd, setShowAdd] = useState(false);
-  const [ticker, setTicker] = useState(stocks[0]?.ticker || '');
+const PriceAlerts: React.FC<PriceAlertsProps> = ({
+  alerts,
+  stocks,
+  initialTicker,
+  onAddAlert,
+  onDeleteAlert,
+  onClose,
+}) => {
+  const [showAdd, setShowAdd] = useState(Boolean(initialTicker));
+  const [ticker, setTicker] = useState(initialTicker || stocks[0]?.ticker || '');
   const [targetPrice, setTargetPrice] = useState('');
   const [condition, setCondition] = useState<'ABOVE' | 'BELOW'>('ABOVE');
 
-  const handleAdd = () => {
-    if (ticker && targetPrice) {
-      onAddAlert(ticker, parseFloat(targetPrice), condition);
-      setShowAdd(false);
-      setTargetPrice('');
+  useEffect(() => {
+    if (initialTicker) {
+      setTicker(initialTicker);
+      setShowAdd(true);
+    } else if (!ticker && stocks[0]?.ticker) {
+      setTicker(stocks[0].ticker);
     }
+  }, [initialTicker, stocks, ticker]);
+
+  const parsedPrice = parseFloat(targetPrice);
+  const canSubmit = Boolean(ticker) && Number.isFinite(parsedPrice) && parsedPrice > 0;
+
+  const handleAdd = () => {
+    if (!canSubmit) return;
+    onAddAlert(ticker, parsedPrice, condition);
+    setShowAdd(false);
+    setTargetPrice('');
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Price alerts">
-      <motion.div initial={{ opacity: 0, scale: .97, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: .97, y: 10 }} className="w-full max-w-md bg-alert-dark border border-border rounded-xl shadow-2xl overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Price alerts"
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.98, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.98, y: 8 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-md bg-surface border border-border rounded-xl overflow-hidden shadow-xl"
+      >
         <div className="p-5 border-b border-border flex justify-between items-center bg-surface-raised">
-          <div className="flex items-center gap-3">
-            <Bell className="w-5 h-5 text-brand-primary" />
-            <h2 className="text-xl font-bold text-alert-light">Price Alerts</h2>
+          <div className="flex items-center gap-2.5">
+            <Bell className="w-4 h-4 text-brand-primary" strokeWidth={1.5} />
+            <h2 className="text-base font-medium text-main">Price alerts</h2>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-surface-hover rounded-lg transition-colors">
-            <X className="w-5 h-5 text-muted" />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close price alerts"
+            className="w-8 h-8 flex items-center justify-center hover:bg-surface-hover rounded-lg transition-colors duration-150"
+          >
+            <X className="w-4 h-4 text-muted" strokeWidth={1.5} />
           </button>
         </div>
 
-        <div className="p-6 max-h-[60vh] overflow-y-auto space-y-4">
+        <div className="p-5 max-h-[60vh] overflow-y-auto space-y-3">
           {alerts.length === 0 && !showAdd && (
-            <div className="py-12 text-center">
-              <p className="text-muted text-sm">No price alerts set. Stay ahead of the market!</p>
+            <div className="py-10 text-center">
+              <p className="text-secondary text-sm">
+                No price alerts configured. Add a threshold to receive a desk alert when live quotes cross it.
+              </p>
             </div>
           )}
 
           {alerts.map((alert) => (
-            <div key={alert.id} className="p-4 bg-surface-raised border border-border rounded-lg flex justify-between items-center group">
-              <div className="flex items-center gap-4">
-                <div className={cn(
-                  "w-10 h-10 rounded-lg flex items-center justify-center font-bold",
-                  alert.condition === 'ABOVE' ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
-                )}>
-                  {alert.condition === 'ABOVE' ? <ArrowUp className="w-5 h-5" /> : <ArrowDown className="w-5 h-5" />}
+            <div
+              key={alert.id}
+              className="p-3.5 bg-surface-raised border border-border rounded-lg flex justify-between items-center"
+            >
+              <div className="flex items-center gap-3">
+                <div
+                  className={cn(
+                    'w-9 h-9 rounded-lg flex items-center justify-center border border-border',
+                    alert.condition === 'ABOVE'
+                      ? 'bg-positive/10 text-positive'
+                      : 'bg-negative/10 text-negative'
+                  )}
+                >
+                  {alert.condition === 'ABOVE' ? (
+                    <ArrowUp className="w-4 h-4" strokeWidth={1.5} />
+                  ) : (
+                    <ArrowDown className="w-4 h-4" strokeWidth={1.5} />
+                  )}
                 </div>
                 <div>
-                  <h4 className="font-bold text-alert-light">{alert.ticker}</h4>
-                  <p className="text-xs text-muted">
-                    {alert.condition === 'ABOVE' ? 'Above' : 'Below'} {formatCurrency(alert.targetPrice)}
+                  <h4 className="font-mono text-sm font-medium text-main">{alert.ticker}</h4>
+                  <p className="text-xs font-mono tabular-nums text-muted mt-0.5">
+                    {alert.condition === 'ABOVE' ? 'At or above' : 'At or below'}{' '}
+                    {formatCurrency(alert.targetPrice)}
                   </p>
                 </div>
               </div>
-              <button 
+              <button
+                type="button"
                 onClick={() => onDeleteAlert(alert.id)}
-                className="p-2 text-muted hover:text-alert-danger transition-colors opacity-0 group-hover:opacity-100"
+                aria-label={`Delete alert for ${alert.ticker}`}
+                className="w-8 h-8 flex items-center justify-center text-muted hover:text-negative rounded-lg hover:bg-surface transition-colors duration-150"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
           ))}
 
           {showAdd && (
-            <div className="p-5 bg-surface-raised border border-brand-primary/20 rounded-lg space-y-4">
+            <div className="p-4 bg-surface-raised border border-border rounded-lg space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-muted uppercase tracking-wider">Stock</label>
-                  <select 
+                  <label className="block text-xs font-medium text-secondary">Equity</label>
+                  <select
                     value={ticker}
                     onChange={(e) => setTicker(e.target.value)}
-                    className="w-full bg-surface border border-border rounded-lg py-2 px-3 text-sm text-alert-light focus:outline-none focus:ring-1 focus:ring-brand-primary"
+                    className="w-full h-9 bg-surface border border-border rounded-lg px-3 text-sm font-mono text-main focus:outline-none"
                   >
-                    {stocks.map(s => <option key={s.ticker} value={s.ticker}>{s.ticker}</option>)}
+                    {stocks.map((s) => (
+                      <option key={s.ticker} value={s.ticker}>
+                        {s.ticker}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-muted uppercase tracking-wider">Condition</label>
-                  <select 
+                  <label className="block text-xs font-medium text-secondary">Condition</label>
+                  <select
                     value={condition}
                     onChange={(e) => setCondition(e.target.value as 'ABOVE' | 'BELOW')}
-                    className="w-full bg-surface border border-border rounded-lg py-2 px-3 text-sm text-alert-light focus:outline-none focus:ring-1 focus:ring-brand-primary"
+                    className="w-full h-9 bg-surface border border-border rounded-lg px-3 text-sm text-main focus:outline-none"
                   >
                     <option value="ABOVE">Above</option>
                     <option value="BELOW">Below</option>
@@ -97,44 +152,53 @@ const PriceAlerts: React.FC<PriceAlertsProps> = ({ alerts, stocks, onAddAlert, o
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-muted uppercase tracking-wider">Target Price (₹)</label>
-                <input 
+                <label className="block text-xs font-medium text-secondary">
+                  Target price (₹)
+                </label>
+                <input
                   type="number"
+                  min="0.01"
+                  step="any"
                   value={targetPrice}
                   onChange={(e) => setTargetPrice(e.target.value)}
-                  placeholder="Enter price..."
-                  className="w-full bg-surface border border-border rounded-lg py-2 px-3 text-sm text-alert-light focus:outline-none focus:ring-1 focus:ring-brand-primary"
+                  placeholder="0.00"
+                  className="w-full h-9 bg-surface border border-border rounded-lg px-3 text-sm font-mono tabular-nums text-main focus:outline-none"
                 />
               </div>
-              <div className="flex gap-2 pt-2">
-                <button 
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
                   onClick={() => setShowAdd(false)}
-                  className="flex-1 py-2 rounded-lg text-xs font-bold text-muted hover:bg-surface-hover transition-colors"
+                  className="btn-secondary flex-1 h-9"
                 >
                   Cancel
                 </button>
-                <button 
+                <button
+                  type="button"
                   onClick={handleAdd}
-                  className="flex-1 py-2 rounded-lg text-xs font-bold bg-brand-primary text-[#06111f] hover:opacity-90 transition-colors"
+                  disabled={!canSubmit}
+                  className="btn-primary flex-1 h-9"
                 >
-                  Set Alert
+                  Save alert
                 </button>
               </div>
             </div>
           )}
         </div>
 
-        <div className="p-5 bg-surface-raised border-t border-border">
-          {!showAdd && (
-            <button 
+        {!showAdd && (
+          <div className="p-4 bg-surface-raised border-t border-border">
+            <button
+              type="button"
               onClick={() => setShowAdd(true)}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-lg bg-brand-primary/10 text-brand-primary border border-brand-primary/20 hover:bg-brand-primary/15 transition-all font-bold text-sm"
+              disabled={stocks.length === 0}
+              className="btn-primary w-full"
             >
-              <Plus className="w-4 h-4" />
-              Add New Alert
+              <Plus className="w-4 h-4" strokeWidth={1.5} />
+              <span>Add price alert</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </motion.div>
     </div>
   );

@@ -26,12 +26,13 @@
     "target": "ES2017"
   },
   "include": [
-    "next-env.d.ts",
-    "**/*.ts",
-    "**/*.tsx"
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "vite.config.mts",
+    "prisma.config.ts"
   ],
   "exclude": [
     "node_modules",
-    "frontend-v1-react"
+    "dist"
   ]
 }

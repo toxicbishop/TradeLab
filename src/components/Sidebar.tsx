@@ -16,87 +16,110 @@ const Sidebar: React.FC<SidebarProps> = ({ onSignOut }) => {
     { path: '/trade', icon: TrendingUp, label: 'Market' },
     { path: '/learn', icon: BookOpen, label: 'Learning' },
     { path: '/group', icon: Users, label: 'Groups' },
-    { path: '/rank', icon: Trophy, label: 'Rank' },
+    { path: '/rank', icon: Trophy, label: 'Rankings' },
   ];
 
   return (
     <>
-      {/* Desktop Sidebar */}
-      <aside className="hidden sm:flex w-19 lg:w-60 h-screen flex-col border-r border-border bg-surface shrink-0 transition-all duration-300">
-        <div className="p-5 lg:p-6">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-brand-primary/15 rounded-lg flex items-center justify-center shrink-0 border border-brand-primary/20">
-              <TrendingUp className="text-brand-primary w-5 h-5" />
-            </div>
-            <div className="hidden lg:block"><h1 className="text-lg font-bold tracking-tight text-main leading-none">TradeLab</h1><p className="text-[10px] text-muted mt-1">Campus market lab</p></div>
+      <aside className="hidden sm:flex w-16 lg:w-60 h-screen sticky top-0 flex-col border-r border-border bg-bg-rail shrink-0">
+        <div className="px-4 py-4 lg:px-5 lg:py-4 border-b border-border flex items-center gap-3 h-14">
+          <div className="w-8 h-8 bg-surface border border-border rounded-lg flex items-center justify-center shrink-0">
+            <TrendingUp className="text-main w-4 h-4" strokeWidth={1.5} />
+          </div>
+          <div className="hidden lg:flex flex-col min-w-0">
+            <span className="font-display text-lg font-medium tracking-tight text-main leading-none">
+              TradeLab
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-muted mt-1 leading-none">
+              <span className="w-1.5 h-1.5 rounded-full bg-positive shrink-0" />
+              NSE · Paper desk
+            </span>
           </div>
         </div>
 
-        <nav className="flex-1 px-3 lg:px-3 space-y-1.5 mt-4">
-          {menuItems.map((item) => (
-            <Link
-              key={item.path}
-              to={item.path}
-              className={cn(
-                "w-full flex items-center justify-center lg:justify-start gap-3 px-3 lg:px-3 py-2.5 rounded-lg transition-all duration-200 group text-sm border border-transparent",
-                activeTab === item.path 
-                  ? "bg-brand-primary/10 text-brand-primary border-brand-primary/15"
-                  : "text-muted hover:bg-surface-hover hover:text-main"
-              )}
-              title={item.label}
-            >
-              <item.icon className={cn(
-                "w-5 h-5 lg:w-4.5 lg:h-4.5 transition-colors",
-                activeTab === item.path ? "text-brand-primary" : "text-muted group-hover:text-main"
-              )} />
-              <span className="font-semibold hidden lg:block">{item.label}</span>
-            </Link>
-          ))}
+        <nav className="flex-1 px-3 py-4 space-y-1" aria-label="Primary">
+          {menuItems.map((item) => {
+            const isActive = activeTab === item.path;
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                className={cn(
+                  'w-full h-9 flex items-center justify-center lg:justify-start gap-2.5 px-2.5 rounded-lg text-[14px] font-medium border transition-colors duration-150',
+                  isActive
+                    ? 'bg-surface text-main border-border'
+                    : 'border-transparent text-secondary hover:bg-surface-raised hover:text-main'
+                )}
+                title={item.label}
+              >
+                <item.icon
+                  className={cn(
+                    'w-4 h-4 shrink-0',
+                    isActive ? 'text-brand-primary' : 'text-muted'
+                  )}
+                  strokeWidth={1.5}
+                />
+                <span className="hidden lg:block truncate">{item.label}</span>
+              </Link>
+            );
+          })}
         </nav>
 
-        <div className="p-3 lg:p-3 space-y-1 border-t border-border">
-          <Link 
+        <div className="px-3 py-3 space-y-1 border-t border-border">
+          <Link
             to="/settings"
             className={cn(
-              "w-full flex items-center justify-center lg:justify-start gap-3 px-3 lg:px-3 py-2.5 rounded-lg transition-all text-sm",
-              activeTab === '/settings' 
-                ? "bg-brand-primary/10 text-brand-primary" 
-                : "text-muted hover:bg-surface-hover hover:text-main"
+              'w-full h-9 flex items-center justify-center lg:justify-start gap-2.5 px-2.5 rounded-lg text-[14px] font-medium border transition-colors duration-150',
+              activeTab === '/settings'
+                ? 'bg-surface text-main border-border'
+                : 'border-transparent text-secondary hover:bg-surface-raised hover:text-main'
             )}
             title="Settings"
           >
-            <Settings className={cn(
-              "w-5 h-5 lg:w-4.5 lg:h-4.5",
-              activeTab === '/settings' ? "text-brand-primary" : "text-muted"
-            )} />
-            <span className="font-semibold hidden lg:block">Settings</span>
+            <Settings
+              className={cn(
+                'w-4 h-4 shrink-0',
+                activeTab === '/settings' ? 'text-brand-primary' : 'text-muted'
+              )}
+              strokeWidth={1.5}
+            />
+            <span className="hidden lg:block">Settings</span>
           </Link>
-          <button 
+          <button
+            type="button"
             onClick={onSignOut}
-            className="w-full flex items-center justify-center lg:justify-start gap-3 px-3 lg:px-3 py-2.5 rounded-lg text-red-400/70 hover:bg-red-500/10 hover:text-red-400 transition-all text-sm"
-            title="Sign Out"
+            className="w-full h-9 flex items-center justify-center lg:justify-start gap-2.5 px-2.5 rounded-lg text-[14px] font-medium text-muted hover:bg-surface-raised hover:text-negative transition-colors duration-150"
+            title="Sign out"
           >
-            <LogOut className="w-5 h-5 lg:w-4.5 lg:h-4.5" />
-            <span className="font-semibold hidden lg:block">Sign Out</span>
+            <LogOut className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+            <span className="hidden lg:block">Sign out</span>
           </button>
         </div>
       </aside>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="sm:hidden fixed bottom-0 left-0 right-0 h-17 bg-surface/95 backdrop-blur-lg border-t border-border flex items-center justify-around px-2 z-50 pb-[env(safe-area-inset-bottom)]">
-        {menuItems.map((item) => (
-          <Link
-            key={item.path}
-            to={item.path}
-            className={cn(
-              "flex flex-col items-center gap-1 min-w-12 px-2 py-1.5 rounded-lg transition-all",
-              activeTab === item.path ? "text-brand-primary bg-brand-primary/10" : "text-muted"
-            )}
-          >
-            <item.icon className="w-5 h-5" />
-            <span className="text-[10px] font-bold uppercase tracking-tighter">{item.label}</span>
-          </Link>
-        ))}
+      <nav
+        className="sm:hidden fixed bottom-0 left-0 right-0 h-16 bg-bg-rail/95 backdrop-blur-md border-t border-border flex items-center justify-around px-2 z-40 pb-[env(safe-area-inset-bottom)]"
+        aria-label="Mobile navigation"
+      >
+        {menuItems.map((item) => {
+          const isActive = activeTab === item.path;
+          return (
+            <Link
+              key={item.path}
+              to={item.path}
+              className={cn(
+                'flex flex-col items-center justify-center gap-1 min-w-12 h-12 px-2 rounded-lg transition-colors duration-150',
+                isActive ? 'text-main bg-surface' : 'text-muted'
+              )}
+            >
+              <item.icon
+                className={cn('w-4 h-4', isActive ? 'text-brand-primary' : 'text-muted')}
+                strokeWidth={1.5}
+              />
+              <span className="text-[11px] font-medium leading-none">{item.label}</span>
+            </Link>
+          );
+        })}
       </nav>
     </>
   );

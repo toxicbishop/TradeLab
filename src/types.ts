@@ -13,7 +13,6 @@ export interface UserProfile {
   name: string;
   email: string;
   photoURL?: string;
-  /** Mirrors UserUpdateRequest optional fields */
   bio?: string;
   college?: string;
   profile_photo?: string;
@@ -21,25 +20,22 @@ export interface UserProfile {
   createdAt: TimestampValue;
 }
 
-/**
- * Mirrors backend HoldingSchema — includes live market valuation fields
- * returned by GET /portfolio/{user_id}.
- */
 export interface Holding {
   ticker: string;
   quantity: number;
   avg_buy_price: number;
-  /** Live market price fetched server-side from Yahoo Finance */
   current_price: number;
-  /** Unrealised P&L in ₹ */
   pnl: number;
-  /** Unrealised P&L as a percentage */
   pnl_pct: number;
 }
 
-/**
- * Mirrors the trade history shape returned by GET /portfolio/history/{user_id}.
- */
+export interface TradeAutopsyFlag {
+  flag: string;
+  severity: 'critical' | 'warning' | 'info';
+  lesson: string;
+  fix: string;
+}
+
 export interface Trade {
   id: string;
   portfolio_id: string;
@@ -52,7 +48,7 @@ export interface Trade {
   volume_trend?: string | null;
   ai_analysis?: string | null;
   mistake_flags?: string | null;
-  mistakeFlags?: object[];
+  mistakeFlags?: TradeAutopsyFlag[];
   executed_at: string;
 }
 

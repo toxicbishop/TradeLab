@@ -25,6 +25,10 @@ export function useAuth() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!auth) {
+      setLoading(false);
+      return;
+    }
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setLoading(false);
@@ -33,6 +37,7 @@ export function useAuth() {
   }, []);
 
   const setupRecaptcha = (buttonId: string) => {
+    if (!auth) return null;
     try {
       return new RecaptchaVerifier(auth, buttonId, {
         size: 'invisible',
@@ -71,6 +76,7 @@ export function useAuth() {
     setAuthError(null);
     try {
       setIsSigningIn(true);
+      if (!auth) throw new Error('Firebase is not configured in .env.');
       const appVerifier = setupRecaptcha('sign-in-button');
       if (!appVerifier) throw new Error('Recaptcha failed');
 
@@ -80,7 +86,6 @@ export function useAuth() {
     } catch (error: unknown) {
       console.error('Phone sign-in error:', error);
       setAuthError(errorMessage(error, 'Failed to send verification code'));
-      window.location.reload();
     } finally {
       setIsSigningIn(false);
     }
