@@ -1,7 +1,7 @@
 import React from 'react';
 import { Routes, Route, useLocation, Link } from 'react-router';
 import { motion, AnimatePresence } from 'motion/react';
-import { TrendingUp, Search, Bell, Users, Sun, Moon, ArrowRight } from 'lucide-react';
+import { TrendingUp, Search, Bell, Sun, Moon } from 'lucide-react';
 import { formatCurrency } from './utils';
 
 import { useTheme } from './hooks/useTheme';
@@ -19,6 +19,7 @@ import TradeHistory from './components/TradeHistory';
 import LearningCenter from './components/LearningCenter';
 import PriceAlerts from './components/PriceAlerts';
 import Settings from './components/Settings';
+import Groups from './components/Groups';
 import LoginView from './components/LoginView';
 
 const routeTransition = { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const };
@@ -56,6 +57,10 @@ const App: React.FC = () => {
     setIsMobileSearchOpen,
     filteredStocks,
     loadingStocks,
+    extraMatches,
+    searchingRemote,
+    loadingQuoteTicker,
+    selectTickerBySymbol,
   } = useStocks(Boolean(user));
 
   const {
@@ -249,8 +254,7 @@ const App: React.FC = () => {
                     totalPnlPct={summary.total_pnl_pct}
                     totalCurrentValue={summary.total_current_value}
                     onSelectHolding={(ticker) => {
-                      const match = stocks.find((s) => s.ticker === ticker);
-                      if (match) setSelectedStock(match);
+                      selectTickerBySymbol(ticker);
                     }}
                   />
                   <TradeHistory trades={trades} />
@@ -301,7 +305,7 @@ const App: React.FC = () => {
                         <div key={i} className="app-panel h-40 bg-surface" />
                       ))}
                     </div>
-                  ) : filteredStocks.length === 0 ? (
+                  ) : filteredStocks.length === 0 && extraMatches.length === 0 && !searchingRemote ? (
                     <div className="py-16 text-center card-base">
                       <Search className="w-5 h-5 text-muted mx-auto mb-3" strokeWidth={1.5} />
                       <h2 className="text-base font-medium text-main">No matching equities</h2>
@@ -321,15 +325,74 @@ const App: React.FC = () => {
                       )}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {filteredStocks.map((stock) => (
-                        <StockCard
-                          key={stock.ticker}
-                          stock={stock}
-                          onClick={setSelectedStock}
-                          onAlertClick={(item) => openAlertsForTicker(item.ticker)}
-                        />
-                      ))}
+                    <div className="space-y-6">
+                      {filteredStocks.length > 0 && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {filteredStocks.map((stock) => (
+                            <StockCard
+                              key={stock.ticker}
+                              stock={stock}
+                              onClick={setSelectedStock}
+                              onAlertClick={(item) => openAlertsForTicker(item.ticker)}
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      {searchQuery.trim().length >= 2 && (
+                        <section className="lab-surface overflow-hidden">
+                          <div className="lab-surface-header bg-surface-raised">
+                            <div>
+                              <h2 className="text-base font-medium text-main">
+                                NSE directory results
+                              </h2>
+                              <p className="text-xs text-muted mt-0.5">
+                                Click any ticker to fetch its live quote and open an order ticket
+                              </p>
+                            </div>
+                            <span className="text-xs font-mono text-muted">
+                              {searchingRemote ? 'Searching' : `${extraMatches.length} found`}
+                            </span>
+                          </div>
+
+                          {searchingRemote && extraMatches.length === 0 ? (
+                            <div className="p-5 text-sm text-muted">
+                              Searching NSE symbols for &quot;{searchQuery.trim()}&quot;
+                            </div>
+                          ) : extraMatches.length === 0 ? (
+                            <div className="p-5 text-sm text-secondary">
+                              No additional NSE symbols matched &quot;{searchQuery.trim()}&quot;.
+                            </div>
+                          ) : (
+                            <div className="divide-y divide-border">
+                              {extraMatches.map((item) => (
+                                <button
+                                  type="button"
+                                  key={item.ticker}
+                                  onClick={() => selectTickerBySymbol(item.ticker)}
+                                  disabled={loadingQuoteTicker === item.ticker}
+                                  className="w-full text-left px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-surface-raised transition-colors duration-150"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="font-mono text-sm font-medium text-main">
+                                      {item.ticker}
+                                    </span>
+                                    <span className="ml-2 text-xs font-mono text-muted">NSE</span>
+                                    <p className="text-xs text-secondary truncate mt-0.5">
+                                      {item.name}
+                                    </p>
+                                  </div>
+                                  <span className="text-xs font-mono text-brand-primary shrink-0">
+                                    {loadingQuoteTicker === item.ticker
+                                      ? 'Loading quote'
+                                      : 'Open ticket'}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </section>
+                      )}
                     </div>
                   )}
                 </motion.div>
@@ -361,37 +424,8 @@ const App: React.FC = () => {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={routeTransition}
-                  className="lab-page"
                 >
-                  <header className="lab-page-header">
-                    <div>
-                      <p className="metric-label">Collaboration</p>
-                      <h1 className="lab-page-title mt-1">Campus groups</h1>
-                      <p className="lab-page-subtitle">
-                        Shared student portfolios with majority-vote trade proposals
-                      </p>
-                    </div>
-                  </header>
-                  <div className="lab-surface p-8 max-w-xl">
-                    <div className="w-10 h-10 bg-surface-raised border border-border rounded-lg flex items-center justify-center mb-5">
-                      <Users className="w-4.5 h-4.5 text-muted" strokeWidth={1.5} />
-                    </div>
-                    <h2 className="text-lg font-medium text-main">
-                      Group voting workspace is queued next
-                    </h2>
-                    <p className="text-secondary text-sm mt-2 leading-relaxed">
-                      Backend endpoints for group creation and proposal voting are active. While the group room UI is being finalised, you can manage your solo paper desk and review trades in your journal.
-                    </p>
-                    <div className="mt-6 flex flex-wrap gap-3">
-                      <Link to="/trade" className="btn-primary">
-                        Open NSE watchlist
-                        <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
-                      </Link>
-                      <Link to="/rank" className="btn-secondary">
-                        View cohort rankings
-                      </Link>
-                    </div>
-                  </div>
+                  <Groups userId={profile?.uid} stocks={stocks} />
                 </motion.div>
               }
             />

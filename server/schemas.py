@@ -26,6 +26,7 @@ class StockQuote(BaseModel):
     volumeTrend: Optional[str] = None
     high_52w: Optional[float] = None
     low_52w: Optional[float] = None
+    trend: List[float] = []
 
 class StockListResponse(BaseModel):
     ticker: str
@@ -86,14 +87,72 @@ class PortfolioResetResponse(BaseModel):
 # Groups
 class GroupCreateRequest(BaseModel):
     name: str
-    created_by: str
-    initial_contribution: float
-    vote_mode: Optional[str] = "majority"
+    created_by: Optional[str] = None
+    initial_contribution: float = 10000.0
+    vote_mode: Optional[Literal["majority", "unanimous"]] = "majority"
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Group name must not be empty")
+        return v
+
+    @field_validator("initial_contribution")
+    @classmethod
+    def validate_contribution(cls, v: float) -> float:
+        if not math.isfinite(v) or v <= 0:
+            raise ValueError("Initial contribution must be greater than 0")
+        return v
+
+
+class GroupJoinRequest(BaseModel):
+    invite_code: str
+    contribution: float = 10000.0
+
+    @field_validator("invite_code")
+    @classmethod
+    def validate_code(cls, v: str) -> str:
+        v = v.strip().upper()
+        if not v:
+            raise ValueError("Invite code must not be empty")
+        return v
+
+    @field_validator("contribution")
+    @classmethod
+    def validate_join_contribution(cls, v: float) -> float:
+        if not math.isfinite(v) or v <= 0:
+            raise ValueError("Contribution must be greater than 0")
+        return v
+
+
+class ProposalCreateRequest(BaseModel):
+    ticker: str
+    action: Literal["BUY", "SELL"]
+    quantity: float
+    rationale: Optional[str] = None
+
+    @field_validator("ticker")
+    @classmethod
+    def validate_proposal_ticker(cls, v: str) -> str:
+        v = v.strip().upper()
+        if not v:
+            raise ValueError("Ticker must not be empty")
+        return v
+
+    @field_validator("quantity")
+    @classmethod
+    def validate_proposal_quantity(cls, v: float) -> float:
+        if not math.isfinite(v) or v <= 0:
+            raise ValueError("Quantity must be greater than 0")
+        return v
+
 
 class VoteRequest(BaseModel):
     proposal_id: str
-    voter_id: str
-    vote: str
+    voter_id: Optional[str] = None
+    vote: Literal["yes", "no", "abstain", "disagree_but_allow"]
 
 # Autopsy & AI Analysis
 class AutopsyRequest(BaseModel):

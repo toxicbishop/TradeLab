@@ -161,22 +161,27 @@ def get_leaderboard_stocks():
 
 @app.get("/stocks/search")
 def search_stocks(q: str):
-    if not q:
+    if not q or not q.strip():
         raise HTTPException(status_code=400, detail="Query parameter 'q' is required")
     try:
-        url = f"https://query2.finance.yahoo.com/v1/finance/search?q={q}"
+        url = "https://query2.finance.yahoo.com/v1/finance/search"
         headers = {'User-Agent': 'Mozilla/5.0'}
-        response = requests.get(url, headers=headers)
+        response = requests.get(url, params={"q": q.strip()}, headers=headers, timeout=5)
         data = response.json()
         quotes = data.get("quotes", [])
-        
+
         results = []
+        seen = set()
         for quote in quotes:
-            if quote.get("exchange") == "NSI":
-                results.append({
-                    "ticker": quote.get("symbol", "").replace(".NS", ""),
-                    "name": quote.get("shortname", quote.get("longname", quote.get("symbol", "")))
-                })
+            symbol = quote.get("symbol", "")
+            if quote.get("exchange") == "NSI" or symbol.endswith(".NS"):
+                clean_ticker = symbol.replace(".NS", "")
+                if clean_ticker and clean_ticker not in seen:
+                    seen.add(clean_ticker)
+                    results.append({
+                        "ticker": clean_ticker,
+                        "name": quote.get("shortname", quote.get("longname", clean_ticker)),
+                    })
         return results[:8]
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -214,7 +219,8 @@ def get_quote(ticker: str):
             "rsi": rsi,
             "volumeTrend": volume_trend,
             "high_52w": info.get("fiftyTwoWeekHigh", 0.0),
-            "low_52w": info.get("fiftyTwoWeekLow", 0.0)
+            "low_52w": info.get("fiftyTwoWeekLow", 0.0),
+            "trend": closes[-10:],
         }
     except HTTPException:
         raise
@@ -611,8 +617,220 @@ def create_group(
     )
     db.add(member)
     db.commit()
-    
-    return group
+    db.refresh(group)
+
+    return {
+        "id": group.id,
+        "name": group.name,
+        "invite_code": group.invite_code,
+        "vote_mode": group.vote_mode,
+        "virtual_corpus": group.virtual_corpus,
+        "created_by": group.created_by,
+        "created_at": group.created_at.isoformat(),
+        "_count": {"members": 1},
+    }
+
+
+@app.post("/groups/join")
+def join_group(
+    req: schemas.GroupJoinRequest,
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    user_id = current_user["uid"]
+    group = db.query(models.Group).filter(models.Group.invite_code == req.invite_code).first()
+    if not group:
+        raise HTTPException(status_code=404, detail="Invalid invite code")
+
+    existing = (
+        db.query(models.GroupMember)
+        .filter(models.GroupMember.group_id == group.id, models.GroupMember.user_id == user_id)
+        .first()
+    )
+    if existing:
+        raise HTTPException(status_code=400, detail="You are already a member of this group")
+
+    member = models.GroupMember(
+        group_id=group.id,
+        user_id=user_id,
+        contribution=req.contribution,
+        units_held=req.contribution / 100.0,
+    )
+    group.virtual_corpus += req.contribution
+    db.add(member)
+    db.commit()
+
+    members_count = db.query(models.GroupMember).filter(models.GroupMember.group_id == group.id).count()
+    return {
+        "id": group.id,
+        "name": group.name,
+        "invite_code": group.invite_code,
+        "vote_mode": group.vote_mode,
+        "virtual_corpus": round(group.virtual_corpus, 2),
+        "created_by": group.created_by,
+        "created_at": group.created_at.isoformat(),
+        "_count": {"members": members_count},
+    }
+
+
+@app.get("/groups/{group_id}")
+def get_group_detail(
+    group_id: str,
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    user_id = current_user["uid"]
+    group = db.query(models.Group).filter(models.Group.id == group_id).first()
+    if not group:
+        raise HTTPException(status_code=404, detail="Group not found")
+
+    membership = (
+        db.query(models.GroupMember)
+        .filter(models.GroupMember.group_id == group_id, models.GroupMember.user_id == user_id)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=403, detail="Access denied: not a member of this group.")
+
+    members_out = []
+    for m in group.members:
+        u = db.query(models.User).filter(models.User.id == m.user_id).first()
+        members_out.append({
+            "user_id": m.user_id,
+            "name": u.name if u else "Trader",
+            "contribution": round(m.contribution, 2),
+            "units_held": round(m.units_held, 2),
+            "joined_at": m.joined_at.isoformat(),
+        })
+
+    holdings_out = []
+    for h in group.holdings:
+        cur_price = _get_live_price(h.ticker, fallback=h.avg_buy_price)
+        invested = h.quantity * h.avg_buy_price
+        cur_val = h.quantity * cur_price
+        pnl = cur_val - invested
+        pnl_pct = (pnl / invested) * 100.0 if invested else 0.0
+        holdings_out.append({
+            "ticker": h.ticker,
+            "quantity": h.quantity,
+            "avg_buy_price": round(h.avg_buy_price, 2),
+            "current_price": round(cur_price, 2),
+            "pnl": round(pnl, 2),
+            "pnl_pct": round(pnl_pct, 2),
+        })
+
+    total_members = len(group.members)
+    required_yes = (total_members // 2) + 1 if group.vote_mode == "majority" else total_members
+
+    proposals = (
+        db.query(models.Proposal)
+        .filter(models.Proposal.group_id == group_id)
+        .order_by(models.Proposal.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    proposals_out = []
+    for p in proposals:
+        proposer = db.query(models.User).filter(models.User.id == p.proposed_by).first()
+        yes_count = sum(1 for v in p.votes if v.vote in ["yes", "disagree_but_allow"])
+        no_count = sum(1 for v in p.votes if v.vote == "no")
+        my_vote = next((v.vote for v in p.votes if v.voter_id == user_id), None)
+        proposals_out.append({
+            "id": p.id,
+            "group_id": p.group_id,
+            "proposed_by": p.proposed_by,
+            "proposed_by_name": proposer.name if proposer else "Trader",
+            "ticker": p.ticker,
+            "action": p.action,
+            "quantity": p.quantity,
+            "price_at_proposal": round(p.price_at_proposal, 2),
+            "rationale": p.rationale,
+            "status": p.status,
+            "yes_count": yes_count,
+            "no_count": no_count,
+            "required_yes": required_yes,
+            "user_vote": my_vote,
+            "expires_at": p.expires_at.isoformat(),
+            "created_at": p.created_at.isoformat(),
+        })
+
+    return {
+        "id": group.id,
+        "name": group.name,
+        "invite_code": group.invite_code,
+        "vote_mode": group.vote_mode,
+        "virtual_corpus": round(group.virtual_corpus, 2),
+        "created_by": group.created_by,
+        "created_at": group.created_at.isoformat(),
+        "members": members_out,
+        "holdings": holdings_out,
+        "proposals": proposals_out,
+    }
+
+
+@app.post("/groups/{group_id}/proposals")
+def create_proposal(
+    group_id: str,
+    req: schemas.ProposalCreateRequest,
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    user_id = current_user["uid"]
+    group = db.query(models.Group).filter(models.Group.id == group_id).first()
+    if not group:
+        raise HTTPException(status_code=404, detail="Group not found")
+
+    membership = (
+        db.query(models.GroupMember)
+        .filter(models.GroupMember.group_id == group_id, models.GroupMember.user_id == user_id)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=403, detail="Access denied: only group members can propose trades.")
+
+    price = _get_live_price(req.ticker, fallback=0.0)
+    if price <= 0:
+        raise HTTPException(status_code=400, detail=f"Live quote unavailable for {req.ticker}")
+
+    cost = price * req.quantity
+    if req.action == "BUY" and group.virtual_corpus < cost:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Insufficient group corpus. Need ₹{cost:.2f}, have ₹{group.virtual_corpus:.2f}",
+        )
+    if req.action == "SELL":
+        gholding = (
+            db.query(models.GroupHolding)
+            .filter(models.GroupHolding.group_id == group_id, models.GroupHolding.ticker == req.ticker)
+            .first()
+        )
+        if not gholding or gholding.quantity < req.quantity:
+            raise HTTPException(status_code=400, detail=f"Group does not hold enough {req.ticker} shares.")
+
+    proposal = models.Proposal(
+        group_id=group_id,
+        proposed_by=user_id,
+        ticker=req.ticker,
+        action=req.action,
+        quantity=req.quantity,
+        price_at_proposal=price,
+        rationale=(req.rationale or "").strip() or None,
+        status="open",
+        expires_at=datetime.utcnow() + timedelta(hours=48),
+    )
+    db.add(proposal)
+    db.commit()
+    db.refresh(proposal)
+
+    return {
+        "id": proposal.id,
+        "ticker": proposal.ticker,
+        "action": proposal.action,
+        "quantity": proposal.quantity,
+        "price_at_proposal": round(proposal.price_at_proposal, 2),
+        "status": proposal.status,
+    }
+
 
 @app.post("/groups/vote")
 def cast_vote(
@@ -620,20 +838,34 @@ def cast_vote(
     db: Session = Depends(database.get_db),
     current_user: dict = Depends(get_current_user),
 ):
-    if current_user["uid"] != req.voter_id:
+    voter_id = current_user["uid"]
+    if req.voter_id and req.voter_id != voter_id:
         raise HTTPException(status_code=403, detail="Access denied: you may only cast your own vote.")
 
     proposal = db.query(models.Proposal).filter(models.Proposal.id == req.proposal_id).first()
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
+
+    membership = (
+        db.query(models.GroupMember)
+        .filter(models.GroupMember.group_id == proposal.group_id, models.GroupMember.user_id == voter_id)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=403, detail="Access denied: not a member of this group.")
+
     if proposal.status != "open":
         raise HTTPException(status_code=400, detail=f"Already {proposal.status}")
-        
-    existing_vote = db.query(models.Vote).filter(models.Vote.proposal_id == req.proposal_id, models.Vote.voter_id == req.voter_id).first()
+
+    existing_vote = (
+        db.query(models.Vote)
+        .filter(models.Vote.proposal_id == req.proposal_id, models.Vote.voter_id == voter_id)
+        .first()
+    )
     if existing_vote:
         raise HTTPException(status_code=400, detail="Already voted")
-        
-    vote = models.Vote(proposal_id=req.proposal_id, voter_id=req.voter_id, vote=req.vote)
+
+    vote = models.Vote(proposal_id=req.proposal_id, voter_id=voter_id, vote=req.vote)
     db.add(vote)
     db.commit()
     
@@ -660,8 +892,7 @@ def cast_vote(
         # Group trade execution (simplified logic)
         try:
             group = proposal.group
-            quote = yf.Ticker(f"{proposal.ticker}.NS").info
-            price = quote.get("regularMarketPrice", proposal.price_at_proposal)
+            price = _get_live_price(proposal.ticker, fallback=proposal.price_at_proposal)
             cost = price * proposal.quantity
             
             if proposal.action == "BUY" and group.virtual_corpus >= cost:

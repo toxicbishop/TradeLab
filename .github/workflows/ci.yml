@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build & Lint
+  frontend:
+    name: Frontend Lint, Typecheck, Test & Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -27,4 +27,21 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm run lint
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm test
       - run: pnpm run build
+
+  backend:
+    name: Backend Syntax & Pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r server/requirements.txt -r server/requirements-dev.txt
+      - run: python -m py_compile server/main.py server/combined.py server/analyzer.py server/auth.py server/models.py server/schemas.py server/database.py
+      - run: pytest

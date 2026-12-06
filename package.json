@@ -9,20 +9,18 @@
     "dev:web": "vite --port 3175",
     "build": "vite build",
     "start": "sirv dist --port 3175 --single",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
-    "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.3",
-    "chart.js": "^4.6.2",
     "clsx": "^2.1.1",
     "firebase": "^13.4.0",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.83.0",
     "motion": "^14.14.0",
     "react": "^19.3.1",
-    "react-chartjs-2": "^5.3.1",
     "react-dom": "^19.3.1",
     "react-is": "^19.3.1",
     "react-markdown": "^10.1.0",
@@ -62,7 +60,8 @@
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.65.0",
-    "vite": "^8.2.4"
+    "vite": "^8.2.4",
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "postcss": "^8.5.24",
