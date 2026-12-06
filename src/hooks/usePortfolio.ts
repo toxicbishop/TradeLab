@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { User } from 'firebase/auth';
-import { getAuthHeaders } from '../lib/api';
+import { apiFetch } from '../lib/api';
 import { UserProfile, Holding, Trade, Stock } from '../types';
 
 interface PortfolioSummary {
@@ -28,14 +28,10 @@ export function usePortfolio(user: User | null) {
 
   const fetchPortfolioData = useCallback(async (uid: string) => {
     try {
-      const headers = await getAuthHeaders();
-
-      // Ensure the user exists in SQLite so Settings updates and Group actions never 404.
       let userMeta: { name?: string; bio?: string; college?: string; profile_photo?: string } = {};
       if (syncedUidRef.current !== uid) {
-        const syncRes = await fetch(`/api/users/${uid}`, {
+        const syncRes = await apiFetch(`/api/users/${uid}`, {
           method: 'POST',
-          headers,
           body: JSON.stringify({
             email: user?.email || `${uid}@tradelab.local`,
             name: user?.displayName || 'Trader',
@@ -46,15 +42,15 @@ export function usePortfolio(user: User | null) {
           userMeta = await syncRes.json();
         }
       } else {
-        const userRes = await fetch(`/api/users/${uid}`, { headers });
+        const userRes = await apiFetch(`/api/users/${uid}`);
         if (userRes.ok) {
           userMeta = await userRes.json();
         }
       }
 
       const [resSummary, resHistory] = await Promise.all([
-        fetch(`/api/portfolio/${uid}`, { headers }),
-        fetch(`/api/portfolio/history/${uid}`, { headers }),
+        apiFetch(`/api/portfolio/${uid}`),
+        apiFetch(`/api/portfolio/history/${uid}`),
       ]);
 
       if (resSummary.ok) {
@@ -111,10 +107,8 @@ export function usePortfolio(user: User | null) {
     }
 
     const quantity = amount / selectedStock.price;
-    const headers = await getAuthHeaders();
-    const res = await fetch('/api/portfolio/trade', {
+    const res = await apiFetch('/api/portfolio/trade', {
       method: 'POST',
-      headers,
       body: JSON.stringify({
         ticker: selectedStock.ticker,
         quantity,
@@ -137,10 +131,8 @@ export function usePortfolio(user: User | null) {
     profile_photo?: string;
   }) => {
     if (!user) return;
-    const headers = await getAuthHeaders();
-    const res = await fetch(`/api/users/${user.uid}`, {
+    const res = await apiFetch(`/api/users/${user.uid}`, {
       method: 'PATCH',
-      headers,
       body: JSON.stringify(data),
     });
     if (!res.ok) {
@@ -154,10 +146,8 @@ export function usePortfolio(user: User | null) {
     onSuccess?: (notification: { ticker: string; price: number; condition: string }) => void
   ) => {
     if (!user) return;
-    const headers = await getAuthHeaders();
-    const res = await fetch('/api/portfolio/reset', {
+    const res = await apiFetch('/api/portfolio/reset', {
       method: 'POST',
-      headers,
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));

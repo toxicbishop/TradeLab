@@ -6,7 +6,8 @@ import {
   RecaptchaVerifier, 
   signInWithPhoneNumber 
 } from 'firebase/auth';
-import { auth, signInWithGoogle, logout } from '../firebase';
+import { auth, signInWithGoogle, logout as firebaseLogout } from '../firebase';
+import { establishSessionCookie, clearSessionCookie } from '../lib/api';
 
 const errorMessage = (error: unknown, fallback: string) => 
   error instanceof Error ? error.message : fallback;
@@ -29,7 +30,12 @@ export function useAuth() {
       setLoading(false);
       return;
     }
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        await establishSessionCookie();
+      } else {
+        await clearSessionCookie();
+      }
       setUser(firebaseUser);
       setLoading(false);
     });
@@ -111,6 +117,11 @@ export function useAuth() {
     setAuthError(null);
     setConfirmationResult(null);
     setVerificationCode('');
+  };
+
+  const logout = async () => {
+    await clearSessionCookie();
+    await firebaseLogout();
   };
 
   return {

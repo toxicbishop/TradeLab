@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, useLocation, Link } from 'react-router';
 import { motion, AnimatePresence } from 'motion/react';
 import { TrendingUp, Search, Bell, Sun, Moon } from 'lucide-react';
@@ -11,16 +11,18 @@ import { usePortfolio } from './hooks/usePortfolio';
 import { usePriceAlerts } from './hooks/usePriceAlerts';
 
 import Sidebar from './components/Sidebar';
-import StockCard from './components/StockCard';
-import TradePanel from './components/TradePanel';
-import Leaderboard from './components/Leaderboard';
-import Portfolio from './components/Portfolio';
-import TradeHistory from './components/TradeHistory';
-import LearningCenter from './components/LearningCenter';
-import PriceAlerts from './components/PriceAlerts';
-import Settings from './components/Settings';
-import Groups from './components/Groups';
 import LoginView from './components/LoginView';
+
+const StockCard = lazy(() => import('./components/StockCard'));
+const TradePanel = lazy(() => import('./components/TradePanel'));
+const Leaderboard = lazy(() => import('./components/Leaderboard'));
+const Portfolio = lazy(() => import('./components/Portfolio'));
+const TradeHistory = lazy(() => import('./components/TradeHistory'));
+const LearningCenter = lazy(() => import('./components/LearningCenter'));
+const PriceAlerts = lazy(() => import('./components/PriceAlerts'));
+const Settings = lazy(() => import('./components/Settings'));
+const Groups = lazy(() => import('./components/Groups'));
+const NotFound = lazy(() => import('./components/NotFound'));
 
 const routeTransition = { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const };
 
@@ -235,8 +237,15 @@ const App: React.FC = () => {
           )}
         </header>
 
-        <AnimatePresence mode="wait">
-          <Routes location={location} key={location.pathname}>
+        <Suspense
+          fallback={
+            <div className="lab-page">
+              <div className="lab-surface p-8 text-sm text-muted">Loading view</div>
+            </div>
+          }
+        >
+          <AnimatePresence mode="wait">
+            <Routes location={location} key={location.pathname}>
             <Route
               path="/"
               element={
@@ -447,32 +456,46 @@ const App: React.FC = () => {
                 </motion.div>
               }
             />
-          </Routes>
-        </AnimatePresence>
-
-        <TradePanel
-          stock={selectedStock}
-          user={profile}
-          holdings={holdings}
-          onClose={() => setSelectedStock(null)}
-          onTrade={async (action, amount) => {
-            await handleTrade(action, amount, selectedStock);
-            setSelectedStock(null);
-          }}
-        />
-
-        <AnimatePresence>
-          {showAlerts && (
-            <PriceAlerts
-              alerts={alerts}
-              stocks={stocks}
-              initialTicker={preselectedTicker}
-              onAddAlert={handleAddAlert}
-              onDeleteAlert={handleDeleteAlert}
-              onClose={() => setShowAlerts(false)}
+            <Route
+              path="*"
+              element={
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={routeTransition}
+                >
+                  <NotFound />
+                </motion.div>
+              }
             />
-          )}
-        </AnimatePresence>
+            </Routes>
+          </AnimatePresence>
+
+          <TradePanel
+            stock={selectedStock}
+            user={profile}
+            holdings={holdings}
+            onClose={() => setSelectedStock(null)}
+            onTrade={async (action, amount) => {
+              await handleTrade(action, amount, selectedStock);
+              setSelectedStock(null);
+            }}
+          />
+
+          <AnimatePresence>
+            {showAlerts && (
+              <PriceAlerts
+                alerts={alerts}
+                stocks={stocks}
+                initialTicker={preselectedTicker}
+                onAddAlert={handleAddAlert}
+                onDeleteAlert={handleDeleteAlert}
+                onClose={() => setShowAlerts(false)}
+              />
+            )}
+          </AnimatePresence>
+        </Suspense>
 
         <AnimatePresence>
           {notification && (
