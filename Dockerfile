@@ -14,7 +14,7 @@ COPY src ./src
 RUN pnpm run build
 
 # Stage 2: Combined FastAPI + static frontend runtime
-FROM python:3.12-slim AS runner
+FROM python:3.15-slim AS runner
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1
